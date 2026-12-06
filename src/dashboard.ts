@@ -2,6 +2,7 @@ import { checkCsrf, csrfToken } from "./auth.ts";
 import { bytesText, PageError, pageUrl } from "./domain.ts";
 import { FAVICON_LINK, favicon, mark } from "./logo.ts";
 import { type MockupOption, VERDICTS } from "./mockups.ts";
+import { handleAuthorize } from "./oauth.ts";
 import { Operations, type Overview } from "./operations.ts";
 import { ID_PATTERN, ID_SOURCE, type Page, type Pages, type Version } from "./pages.ts";
 import { viewerUrl } from "./privacy.ts";
@@ -1182,6 +1183,8 @@ export async function handleDashboard(request: Request, env: Env, ctx: Execution
 	const ops = new Operations(pages, env.PAGES_HOST, env.EPHEMERA_TOKEN);
 
 	if (request.method === "GET" && url.pathname === "/favicon.svg") return favicon();
+	// An MCP client asking to connect over OAuth (src/oauth.ts): only someone Access let in can approve it.
+	if (url.pathname === "/oauth/authorize") return handleAuthorize(request, env, user);
 	if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/mockups")) {
 		const nonce = crypto.randomUUID().replaceAll("-", "");
 		const [overview, csrf] = await Promise.all([ops.overview(), csrfToken(env.EPHEMERA_TOKEN, user)]);

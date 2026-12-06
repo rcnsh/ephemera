@@ -20,8 +20,10 @@ One Cloudflare Worker serves three things:
 | Where | What | Auth |
 | --- | --- | --- |
 | `PAGES_HOST/<id>/` | the pages | none, or a pass for private pages |
-| `PAGES_HOST/api`, `PAGES_HOST/mcp` | HTTP API and remote MCP server | `Authorization: Bearer $EPHEMERA_TOKEN` |
-| `ADMIN_HOST` | the dashboard | Cloudflare Access |
+| `PAGES_HOST/api`, `PAGES_HOST/upload/<token>` | HTTP API, and one-off upload URLs | `Authorization: Bearer $EPHEMERA_TOKEN`; an upload URL carries its own token |
+| `PAGES_HOST/mcp` | remote MCP server | `Authorization: Bearer $EPHEMERA_TOKEN`, or an OAuth access token (see [MCP sign-in with OAuth](#mcp-sign-in-with-oauth)) |
+| `PAGES_HOST/.well-known/oauth-*`, `PAGES_HOST/oauth/*` | OAuth discovery, client registration and tokens | none (the protocol's own) |
+| `ADMIN_HOST` | the dashboard, and approving OAuth sign-ins at `/oauth/authorize` | Cloudflare Access |
 
 `PAGES_HOST/` itself shows a random cat from [cataas](https://cataas.com).
 
@@ -136,6 +138,24 @@ curl -fsS "https://$PAGES_HOST/api/pages/$ID/zip" -H "Authorization: Bearer $EPH
 | `POST /api/pages/:id/verdict` | `{"option":"a","verdict":"picked","note":"…"}` |
 | `POST /api/uploads` | an upload URL (optionally for `{"id":…}`): `PUT` a zip to it once within an hour, without the token; it stops working as soon as the page gets any new version. Without an `id`, the placeholder page expires with the URL, and its first new files apply `ttl` |
 
+### MCP sign-in with OAuth
+
+Clients that can send a header connect with the bearer token. Clients that only do OAuth (T3 Code's "Add MCP server" dialog, for one) connect with just the URL, `https://PAGES_HOST/mcp`, and client registration set to automatic: `/mcp` answers them with a 401 that points at its metadata, they register themselves, and they open a sign-in page in the browser.
+
+`PAGES_HOST/mcp` is an OAuth 2.1 protected resource following the MCP authorization spec, built on [`@cloudflare/workers-oauth-provider`](https://github.com/cloudflare/workers-oauth-provider):
+
+| Endpoint | What |
+| --- | --- |
+| `PAGES_HOST/.well-known/oauth-protected-resource/mcp` | protected resource metadata (RFC 9728) |
+| `PAGES_HOST/.well-known/oauth-authorization-server` | authorization server metadata (RFC 8414); the issuer is `https://PAGES_HOST` |
+| `PAGES_HOST/oauth/register` | dynamic client registration (RFC 7591), 10 a minute per client address |
+| `ADMIN_HOST/oauth/authorize` | sign-in and consent, behind the dashboard's Access application; PKCE (S256) required |
+| `PAGES_HOST/oauth/token` | code exchange, refresh and revocation (RFC 7009) |
+
+Only someone Access lets into `ADMIN_HOST` can approve a grant: the consent page refuses any request Access didn't authenticate for `ACCESS_AUD`, and nothing on `PAGES_HOST` can approve one. The page names the client (self-asserted, so it says so), where the tokens will go, and warns when that is an app on the same computer. A grant gives the one scope, `mcp`, which is everything the MCP server does; the HTTP API takes only the bearer token.
+
+Access tokens last an hour. Refresh tokens rotate on every use, and a grant ends after 30 days without a refresh. Grants, tokens and registered clients live in the `OAUTH_KV` namespace; tokens, codes and client secrets are stored only as hashes, and each grant's data is encrypted with a key wrapped by its token. Approving the same client again replaces its earlier grant. Rotating `EPHEMERA_TOKEN` doesn't end OAuth grants; deleting the `OAUTH_KV` namespace's keys does.
+
 ## Dashboard
 
 `ADMIN_HOST` shows a card per page with a thumbnail, newest-updated first (or sorted by expiry or size), and lets you search and filter by agent. Search, filter and sort live in the URL (`?q=`, `?agent=`, `?sort=`), so a reload or a link keeps them. From a card you can rename, extend, make permanent or temporary, make private or public (making a page public asks first, since it revokes its share links), set a password, make share links, roll back versions and delete. Ticking cards brings up a bar that makes them all temporary or deletes them, up to 100 at a time; only a press of its buttons acts, never Enter in a field.
@@ -151,10 +171,11 @@ Thumbnails come from Browser Rendering (the `BROWSER` binding). One is made the 
 You need a Cloudflare account with a zone for your hostnames, Workers Paid (for Browser Rendering and the cron sweep), and [`cf`](https://developers.cloudflare.com/cf/).
 
 1. `pnpm install`, then `cp .env.example .env`.
-2. Create the database and bucket, and put the database's ID in `.env` as `D1_DATABASE_ID`:
+2. Create the database, bucket and KV namespace, and put the database's ID in `.env` as `D1_DATABASE_ID` and the namespace's as `OAUTH_KV_ID`:
    ```sh
    cf d1 create --name ephemera
    cf r2 buckets create --name ephemera
+   cf kv namespaces create --title ephemera-oauth
    ```
 3. Set `PAGES_HOST` and `ADMIN_HOST` in `.env`. Both must be on a zone in your account; deploying attaches them to the Worker.
 4. In Zero Trust, add a self-hosted Access application for `ADMIN_HOST` and put its audience (AUD) tag in `.env` as `ACCESS_AUD`.
@@ -164,7 +185,9 @@ You need a Cloudflare account with a zone for your hostnames, Workers Paid (for 
    ```
 6. Optional: add a Configuration Rule for `PAGES_HOST` that turns off Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites, Server Side Excludes, Fonts and Web Analytics. `no-transform` covers this too; the rule keeps those features off even for a response without it.
 
-To use it from an agent, point an MCP client at `https://PAGES_HOST/mcp` with `Authorization: Bearer <EPHEMERA_TOKEN>`.
+To use it from an agent, point an MCP client at `https://PAGES_HOST/mcp` with `Authorization: Bearer <EPHEMERA_TOKEN>`, or, for a client that only does OAuth, at the URL alone with automatic client registration; you approve its sign-in through Access.
+
+The rate-limit bindings in `cloudflare.config.ts` use namespace IDs `4831` to `4833`, which must be unique in your Cloudflare account; change them if they clash.
 
 ## Development
 
@@ -178,9 +201,9 @@ pnpm deploy      # migrate, then cf deploy
 
 Page metadata lives in D1 and files in R2 (`pages/<id>/<version>/<path>`). The D1 schema lives in `migrations/`; add a change with `cf d1 migrations create <message>`. Tests apply the migrations to a fresh database before each test.
 
-`cloudflare.config.ts` reads the hostnames and `ACCESS_AUD` from `.env`, and won't load without them. `pnpm typecheck` is the exception: it sets `EPHEMERA_TYPES_ONLY=1` so `cf workers types` gets placeholders, and works on a clean checkout. CI (`.github/workflows/ci.yml`) runs `pnpm typecheck` and `pnpm test` on pull requests and pushes to `main`.
+`cloudflare.config.ts` reads the hostnames, `ACCESS_AUD` and `OAUTH_KV_ID` from `.env`, and won't load without them. `pnpm typecheck` is the exception: it sets `EPHEMERA_TYPES_ONLY=1` so `cf workers types` gets placeholders, and works on a clean checkout. CI (`.github/workflows/ci.yml`) runs `pnpm typecheck` and `pnpm test` on pull requests and pushes to `main`.
 
-Passes and upload tokens are in URL paths, so Workers Logs' invocation logs, which record each request's full URL, are off. The Worker logs one JSON line per request itself (method, host, path with passes and upload tokens replaced, status, milliseconds), and the messages that can carry a URL (uncaught errors, thumbnail failures) go through `redact` in `src/logging.ts`. The token is a Worker secret (`EPHEMERA_TOKEN`). The dashboard refuses any request that Access didn't authenticate for the application with audience `ACCESS_AUD`.
+Passes and upload tokens are in URL paths, so Workers Logs' invocation logs, which record each request's full URL, are off. The Worker logs one JSON line per request itself (method, host, path with passes and upload tokens replaced, status, milliseconds), and the messages that can carry a URL (uncaught errors, thumbnail failures) go through `redact` in `src/logging.ts`. The token is a Worker secret (`EPHEMERA_TOKEN`). The dashboard, and with it the OAuth consent page, refuses any request that Access didn't authenticate for the application with audience `ACCESS_AUD`.
 
 ## License
 
