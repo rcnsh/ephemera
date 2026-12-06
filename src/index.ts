@@ -9,6 +9,7 @@ import { logRequest, redact } from "./logging.ts";
 import { favicon } from "./logo.ts";
 import { handleMcp } from "./mcp.ts";
 import { mockupIndex } from "./mockups.ts";
+import { isOAuthPath, mcpWithOAuth, oauthRoute } from "./oauth.ts";
 import { Operations } from "./operations.ts";
 import { ID_PATTERN, ID_SOURCE, Pages } from "./pages.ts";
 import { access, gate, unlock } from "./privacy.ts";
@@ -156,8 +157,10 @@ async function handleAgent(request: Request, env: Env, ctx: ExecutionContext, pa
 			if (!upload) return Response.json({ error: "This upload URL is wrong or has expired; ask for a new one" }, { status: 403 });
 			return await handleUpload(request, ops, upload);
 		}
-		if (!(await hasToken(request, env.EPHEMERA_TOKEN))) return Response.json({ error: "Missing or wrong bearer token" }, { status: 401 });
-		return pathname === "/mcp" ? await handleMcp(request, env, ctx, ops) : await handleApi(request, ops);
+		if (await hasToken(request, env.EPHEMERA_TOKEN)) return pathname === "/mcp" ? await handleMcp(request, env, ctx, ops) : await handleApi(request, ops);
+		// Without the bearer token, /mcp also takes an OAuth access token (src/oauth.ts); the API doesn't.
+		if (pathname === "/mcp") return await mcpWithOAuth(request, env, ctx, (accepted) => handleMcp(accepted, env, ctx, ops));
+		return Response.json({ error: "Missing or wrong bearer token" }, { status: 401 });
 	} catch (error) {
 		if (error instanceof PageError) return Response.json({ error: error.message }, { status: error.status });
 		throw error;
@@ -169,6 +172,7 @@ async function handlePagesHost(request: Request, env: Env, ctx: ExecutionContext
 	if (pathname === "/api" || pathname.startsWith("/api/") || pathname === "/mcp" || pathname.startsWith("/upload/")) {
 		return handleAgent(request, env, ctx, pages, pathname);
 	}
+	if (isOAuthPath(pathname)) return oauthRoute(request, env, ctx);
 	const unlocking = new RegExp(`^/(${ID_SOURCE})/_unlock$`).exec(pathname);
 	if (unlocking && request.method === "POST") return unlock(request, env, pages, unlocking[1]!);
 	if (request.method !== "GET" && request.method !== "HEAD") return text("Method not allowed\n", 405);

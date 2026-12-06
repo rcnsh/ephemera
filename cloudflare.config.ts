@@ -41,6 +41,10 @@ export default defineConfig({
 			// Namespace IDs are this account's choice; vitest.config.ts uses the same limits.
 			PASSWORD_GUESSES: bindings.rateLimit({ namespace: "4831", simple: { limit: 5, period: 60 } }),
 			PAGE_PASSWORD_GUESSES: bindings.rateLimit({ namespace: "4832", simple: { limit: 30, period: 60 } }),
+			// Client registrations, per client address (see oauthRoute in src/oauth.ts).
+			CLIENT_REGISTRATIONS: bindings.rateLimit({ namespace: "4833", simple: { limit: 10, period: 60 } }),
+			// OAuth grants, tokens (hashed) and registered clients, for MCP clients that sign in (src/oauth.ts).
+			OAUTH_KV: bindings.kv({ id: setting("OAUTH_KV_ID") }),
 			EPHEMERA_TOKEN: bindings.secret(),
 			PAGES_HOST: bindings.text(pagesHost),
 			ADMIN_HOST: bindings.text(adminHost),
