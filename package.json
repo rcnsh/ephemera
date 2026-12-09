@@ -13,9 +13,9 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
-		"@cloudflare/vite-plugin": "^2.0.0-rc.5",
+		"@cloudflare/vite-plugin": "^2.0.1",
 		"@cloudflare/vitest-plugin": "^1.8.2",
-		"cf": "^1.0.0-rc.6",
+		"cf": "^1.0.0",
 		"typescript": "^7.0.2",
 		"vite": "^8.3.8",
 		"vitest": "^5.1.0"
