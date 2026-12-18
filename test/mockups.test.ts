@@ -222,6 +222,14 @@ describe("mockup limits", () => {
 		const response = await patch(set.id, { files: [{ path: "c/index.html", content: "x".repeat(LIMITS.mockupBytes) }] });
 		expect(response.status).toBe(413);
 	});
+
+	it("keeps the 2 MB cap for a zip sent to an upload URL", async () => {
+		const set = await publishMockup();
+		const { uploadUrl } = (await (await api("/uploads", { method: "POST", body: JSON.stringify({ id: set.id }) })).json()) as { uploadUrl: string };
+		const body = zip({ "a/index.html": "x".repeat(LIMITS.mockupBytes + 1) });
+		const response = await call(uploadUrl, { method: "PUT", headers: { "content-type": "application/zip" }, body });
+		expect(response.status).toBe(413);
+	});
 });
 
 describe("mockup options", () => {
