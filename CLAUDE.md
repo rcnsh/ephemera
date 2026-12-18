@@ -23,6 +23,10 @@ The README's first table is the list of who can reach what. Keep it accurate whe
   - Before you change the library's options, read its docs in `node_modules/@cloudflare/workers-oauth-provider/docs/`, not memory.
 - Rate-limit namespace IDs `4831`–`4833` must stay unique in the Cloudflare account.
 
+## Skills
+
+`skills/` holds the agent skills that ship with the server (`npx skills add rcnsh/ephemera`). Change a skill in the same PR as the tools or limits it describes. `test/skills.test.ts` fails when a skill names a tool the server doesn't register or quotes a limit that isn't `LIMITS`. Tool mechanics belong in the tool descriptions (`src/mcp.ts`); a skill carries the craft around them.
+
 ## Logging
 
 Passes and upload tokens are in URL paths, so invocation logs are off. The Worker writes its own redacted log line for each request (`src/logging.ts`). Never log a URL or an `Authorization` header without passing it through `redact`.
