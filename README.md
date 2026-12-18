@@ -67,6 +67,12 @@ A mockup set is a permanent page that keeps a gallery of design options and whic
 - **The set's URL shows the options side by side** when it has no root `index.html`. Each option renders at a real desktop, tablet or phone viewport and is scaled down to fit its card; clicking one opens it full size, with tabs and arrow keys to flip between options. Picked options get a badge and their note; rejected ones aren't marked. A root `index.html` replaces this page.
 - Everything else (private sets, versions, rollback, delete) works as for any page.
 
+The `mockups` skill in [`skills/mockups`](skills/mockups/SKILL.md) teaches an agent to make sets worth comparing: options drawn inside the real screen from the project's own tokens, published as one set, with your picks recorded as verdicts. Install it with [`skills`](https://github.com/vercel-labs/skills), for Claude Code, Codex and other agents:
+
+```sh
+npx skills add rcnsh/ephemera
+```
+
 ### Limits
 
 | | |
@@ -186,6 +192,7 @@ You need a Cloudflare account with a zone for your hostnames, Workers Paid (for 
 6. Optional: add a Configuration Rule for `PAGES_HOST` that turns off Rocket Loader, Email Obfuscation, Automatic HTTPS Rewrites, Server Side Excludes, Fonts and Web Analytics. `no-transform` covers this too; the rule keeps those features off even for a response without it.
 
 To use it from an agent, point an MCP client at `https://PAGES_HOST/mcp` with `Authorization: Bearer <EPHEMERA_TOKEN>`, or, for a client that only does OAuth, at the URL alone with automatic client registration; you approve its sign-in through Access.
+Then add the agent skills with `npx skills add rcnsh/ephemera` (see [Mockup sets](#mockup-sets)).
 
 The rate-limit bindings in `cloudflare.config.ts` use namespace IDs `4831` to `4833`, which must be unique in your Cloudflare account; change them if they clash.
 
