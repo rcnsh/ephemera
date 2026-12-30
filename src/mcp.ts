@@ -162,7 +162,7 @@ function server(ops: Operations, host: string): McpServer {
 		"patch_page",
 		{
 			description:
-				"Change some files of a live page and keep the rest: files are added or replaced, remove deletes paths. Cheaper than update_page when only a few files change. Adds a version like update_page does.",
+				"Change some files of a live page and keep the rest: files are added or replaced, remove deletes paths. Cheaper than update_page when only a few files change. Adds a version like update_page does. On a page of tens of MB, re-upload the whole folder with upload_url instead: a patch copies every unchanged file and can time out.",
 			inputSchema: z.object({
 				id,
 				files: fileList.optional().describe("Files to add or replace"),

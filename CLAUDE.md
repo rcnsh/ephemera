@@ -6,7 +6,9 @@ Instant web pages for agents, on one Cloudflare Worker. The README explains what
 
 - `pnpm test`: vitest in workerd (`@cloudflare/vitest-plugin`). Bindings for tests are in `vitest.config.ts`; keep them in step with `cloudflare.config.ts`.
 - `pnpm typecheck`: needs no `.env`.
-- Deploy with `cf`, not Wrangler: `pnpm deploy` (D1 migrations, then `cf deploy`). Ask Jacob before deploying. Afterwards check `https://PAGES_HOST/` answers 200 and `https://ADMIN_HOST/` redirects to Access.
+- Deploy with `cf`, not Wrangler: `pnpm deploy` (D1 migrations, then `cf deploy`). Ask Jacob before deploying. Afterwards check `https://PAGES_HOST/` answers 200 and `https://ADMIN_HOST/` redirects to Access. Tests mock Browser Rendering, so after a deploy that touches `src/thumbnails.ts`, the thumbnail routes or `@cloudflare/puppeteer`, look at the dashboard's thumbnails.
+- `/mcp` answers JSON-RPC as `text/event-stream`: with curl, parse the `data:` line. Test new tools with curl, since a running agent session keeps its old tool list.
+- `cf d1 migrations list <db-id>` shows pending migrations.
 
 ## Auth
 
@@ -30,3 +32,13 @@ The README's first table is the list of who can reach what. Keep it accurate whe
 ## Logging
 
 Passes and upload tokens are in URL paths, so invocation logs are off. The Worker writes its own redacted log line for each request (`src/logging.ts`). Never log a URL or an `Authorization` header without passing it through `redact`.
+
+Cloudflare still attaches the request URL to each log event, with the pass's or token's signature replaced by `REDACTED`. Search stored logs with `cf o11y telemetry query --body @file.json` (`parameters.needle.value`, `view: events`, `timeframe` in ms).
+
+## Dependencies
+
+`@modelcontextprotocol/server` is pinned to the exact version `agents` requires. Bump the two together.
+
+## Decisions
+
+- Versions are whole copies in R2, not a content-addressed manifest: a manifest would change how live files are laid out, and nothing hits a limit.
